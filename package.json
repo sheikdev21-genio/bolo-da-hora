@@ -1,8 +1,8 @@
 {
   "name": "bolo-da-hora",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Cardápio digital do Bolo da Hora (Fortaleza/CE) — site estático + exemplo de função serverless para Vercel.",
+  "description": "Cardápio digital do Bolo da Hora (Fortaleza/CE) — site estático + API serverless com persistência opcional em Vercel KV/Upstash.",
   "scripts": {
     "dev": "npx vercel dev",
     "deploy": "npx vercel --prod",
