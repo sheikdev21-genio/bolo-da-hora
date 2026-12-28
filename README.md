@@ -99,15 +99,34 @@ Todas respondem JSON. Em caso de erro: `{ "ok": false, "erro": "..." }` com stat
 
 - `GET /api/hello` → `{ ok: true, armazenamento: "kv" | "local", horario }`
 
-## Sincronização no painel
+## Por que os dados ficam só locais / como ativar persistência na Vercel
+
+Se o painel mostra **"Local"** ou em **Configurações → Servidor** aparece *"armazenamento: local (NÃO persistente)"*, o site está salvando apenas no `localStorage` do navegador (ou em `/tmp` na Vercel, que não persiste). Isso acontece por dois motivos:
+
+1. **O banco (Vercel KV) ainda não foi criado no projeto.** Sem `KV_REST_API_URL` e `KV_REST_API_TOKEN`, a API usa um arquivo temporário em `/tmp`, que some a cada invocação.
+2. **A URL do backend está vazia e o site não está na Vercel**, ou a API não respondeu (rede/401).
+
+Para ativar a persistência de verdade:
+
+1. No dashboard da Vercel, abra o projeto → **Storage** → **Create Database** → **KV** (Upstash Redis).
+2. Clique em **Connect Project** e selecione o projeto do Bolo da Hora. As variáveis `KV_REST_API_URL` e `KV_REST_API_TOKEN` são criadas automaticamente.
+3. Faça **Redeploy** (Deployments → ⋯ → Redeploy) para as funções lerem as novas variáveis.
+4. Abra o painel → **Configurações → Servidor** (ou clique em **Testar conexão**). A linha de status deve mostrar **"armazenamento: kv (persistente)"**. Também é possível conferir em `https://SEU-PROJETO.vercel.app/api/hello` (`"armazenamento": "kv"`).
+5. A partir daí, **cada alteração no painel é enviada automaticamente ao servidor** (com atraso de ~600 ms para agrupar alterações rápidas), e o indicador no topo das abas mostra **Sincronizado**.
+
+> Sem o KV, o site continua funcionando normalmente, mas os dados ficam apenas no navegador em que foram criados e não aparecem em outro celular/computador.
+
+## Sincronização no painel (automática)
 
 - Em **Configurações → Servidor (sincronização)**:
-  - **URL do backend:** deixe vazio para usar a mesma origem (`/api` do próprio site) ou informe `https://seu-projeto.vercel.app`.
+  - **URL do backend:** deixe vazio para usar a mesma origem (`/api` do próprio site) — na Vercel funciona automaticamente. Preencha apenas se o backend estiver em outro endereço.
   - **Token admin (opcional):** só se `ADMIN_TOKEN` estiver configurado na Vercel.
-  - Botões **Salvar servidor** e **Testar conexão**.
-- Os botões **Sincronizar com servidor** aparecem em **Fluxo de caixa**, **Desempenho da loja** e **Fechamento de caixa**, com indicador **Local / Sincronizado**.
-- A sincronização envia os dados locais em lote para a API e baixa os registros que só existem no servidor. Ao abrir o painel, uma tentativa silenciosa acontece em segundo plano.
-- Se a API não responder (404, erro ou sem rede), o painel mostra um aviso discreto e **continua funcionando normalmente com os dados locais** (`localStorage`). Nada é perdido.
+  - Botões **Salvar servidor** e **Testar conexão**; abaixo aparece o resultado de `/api/hello` com o modo de armazenamento (**kv** persistente ou **local** não persistente).
+- **Auto-save:** ao criar/editar/excluir lançamento no Fluxo de caixa, registrar pedido rápido, abrir/fechar caixa, adicionar/remover suprimento ou sangria, remover dados de exemplo etc., o painel agenda um envio automático (debounce de ~600 ms) para `POST /api/caixa`, `POST /api/pedidos` ou `POST /api/fechamentos` com a lista completa de itens. O envio roda em segundo plano e não bloqueia a interface.
+- **Ao abrir o painel:** é feita uma sincronização completa silenciosa (envia os dados locais, baixa o que existir no servidor e faz o merge por `id`).
+- Os botões **Sincronizar com servidor** continuam disponíveis em **Fluxo de caixa**, **Desempenho da loja** e **Fechamento de caixa**, com indicador **Local / Sincronizado**.
+- Se a API não responder (404, erro, sem rede ou 401), o indicador volta para **Local** e o painel **continua funcionando normalmente com os dados locais** (`localStorage`). Nada é perdido; o próximo envio bem-sucedido reenvia a lista completa.
+- A sessão de caixa **aberta** (saldo inicial, responsável, movimentos e valores contados em andamento) fica no `localStorage`; o que é enviado ao servidor são os **fechamentos concluídos** (histórico).
 
 ## Como publicar na Vercel via GitHub
 
