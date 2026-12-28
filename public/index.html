@@ -659,7 +659,7 @@ body.adm-open{overflow:hidden}
        <div class="adm-field">
         <label for="admSrvUrl">URL do backend</label>
         <input type="url" id="admSrvUrl" placeholder="Vazio = mesma origem (/api)" autocomplete="off">
-        <p class="hint">Deixe vazio para usar a mesma origem (/api) — na Vercel funciona automaticamente. Preencha apenas se o backend estiver em outro endereço.</p>
+        <p class="hint">Deixe vazio para usar o próprio site (ex.: https://seu-projeto.vercel.app).</p>
        </div>
        <div class="adm-field">
         <label for="admSrvToken">Token admin (opcional)</label>
@@ -672,7 +672,6 @@ body.adm-open{overflow:hidden}
        <button type="submit" class="adm-btn">Salvar servidor</button>
        <button type="button" class="adm-btn ghost" id="admSrvTest">Testar conexão</button>
       </div>
-      <p id="admSrvHello" class="hint" style="font-size:.8rem;color:#7a5a48;margin-top:10px">Armazenamento do servidor: verifique em "Testar conexão".</p>
      </form>
     </div>
 
@@ -1133,10 +1132,8 @@ if(!cash||typeof cash!=='object')cash={initial:1500,entries:[]};
 if(!Array.isArray(cash.entries))cash.entries=[];
 if(!Array.isArray(orders))orders=[];
 
-var autoSyncSuppress=false;
-var autoSyncTimers={};
-const saveCash=()=>{LS.set('cash',cash);scheduleAutoSync('cash')};
-const saveOrders=()=>{LS.set('orders',orders);scheduleAutoSync('perf')};
+const saveCash=()=>LS.set('cash',cash);
+const saveOrders=()=>LS.set('orders',orders);
 
 /* ---------- util UI ---------- */
 let toastTimer=null;
@@ -1620,7 +1617,7 @@ function loadClose(){
  return {open:null,history:[]};
 }
 let closeState=loadClose();
-const saveClose=()=>{try{localStorage.setItem(CLOSE_KEY,JSON.stringify(closeState))}catch(e){}scheduleAutoSync('close')};
+const saveClose=()=>{try{localStorage.setItem(CLOSE_KEY,JSON.stringify(closeState))}catch(e){}};
 function payGroup(p){
  const n=norm(p||'');
  if(n.includes('dinheiro'))return 'Dinheiro';
@@ -1966,7 +1963,6 @@ function setSyncStatus(state,text){
  $$('[data-sync-status]').forEach(el=>{
   el.textContent=text||(state==='ok'?'Sincronizado':state==='busy'?'Sincronizando...':state==='err'?'Erro ao sincronizar':'Local');
   el.className='adm-pill '+(state==='ok'?'ok':state==='err'?'warn':'off');
-  el.title=state==='ok'?'Dados salvos no servidor':'';
  });
 }
 function mergeById(localList,serverList,key){
@@ -1975,54 +1971,25 @@ function mergeById(localList,serverList,key){
  (serverList||[]).forEach(x=>{if(x&&x.id&&!map.has(x.id)){localList.push(x);map.set(x.id,x);added++}});
  return added;
 }
-function scheduleAutoSync(kind){
- if(autoSyncSuppress)return;
- if(typeof fetch!=='function')return;
- if(typeof navigator!=='undefined'&&navigator.onLine===false){setSyncStatus('local');return}
- if(autoSyncTimers[kind])clearTimeout(autoSyncTimers[kind]);
- autoSyncTimers[kind]=setTimeout(()=>{autoSyncTimers[kind]=null;pushKind(kind)},600);
-}
-async function pushKind(kind){
- if(typeof fetch!=='function')return false;
- if(typeof navigator!=='undefined'&&navigator.onLine===false){setSyncStatus('local');return false}
- try{
-  setSyncStatus('busy');
-  if(kind==='cash')await apiReq('/api/caixa',{method:'POST',body:{itens:cash.entries}});
-  else if(kind==='perf')await apiReq('/api/pedidos',{method:'POST',body:{itens:orders}});
-  else if(kind==='close')await apiReq('/api/fechamentos',{method:'POST',body:{itens:closeState.history}});
-  setSyncStatus('ok');
-  return true;
- }catch(e){
-  setSyncStatus('local');
-  $$('[data-sync-status]').forEach(el=>{el.title='Falha ao salvar no servidor: '+((e&&e.message)||'erro')+'. Os dados continuam salvos localmente.'});
-  return false;
- }
-}
 async function syncNow(kind,silent){
  if(typeof fetch!=='function'){if(!silent)toast('Servidor indisponível neste navegador.','err');return false}
  setSyncStatus('busy');
  try{
-  autoSyncSuppress=true;
-  try{
-   if(kind==='cash'||kind==='all'){
-    await apiReq('/api/caixa',{method:'POST',body:{itens:cash.entries}});
-    const r=await apiReq('/api/caixa');const list=Array.isArray(r)?r:(r.itens||[]);
-    if(mergeById(cash.entries,list)){saveCash()}
-    renderCash();
-   }
-   if(kind==='perf'||kind==='all'){
-    await apiReq('/api/pedidos',{method:'POST',body:{itens:orders}});
-    const r=await apiReq('/api/pedidos');const list=Array.isArray(r)?r:(r.itens||[]);
-    if(mergeById(orders,list)){saveOrders()}
-    renderPerf();
-   }
-   if(kind==='close'||kind==='all'){
-    await apiReq('/api/fechamentos',{method:'POST',body:{itens:closeState.history}});
-    const r=await apiReq('/api/fechamentos');const list=Array.isArray(r)?r:(r.itens||[]);
-    if(mergeById(closeState.history,list)){saveClose()}
-    renderClose();
-   }
-  }finally{autoSyncSuppress=false}
+  if(kind==='cash'||kind==='all'){
+   await apiReq('/api/caixa',{method:'POST',body:{itens:cash.entries}});
+   const r=await apiReq('/api/caixa');const list=Array.isArray(r)?r:(r.itens||[]);
+   mergeById(cash.entries,list);saveCash();renderCash();
+  }
+  if(kind==='perf'||kind==='all'){
+   await apiReq('/api/pedidos',{method:'POST',body:{itens:orders}});
+   const r=await apiReq('/api/pedidos');const list=Array.isArray(r)?r:(r.itens||[]);
+   mergeById(orders,list);saveOrders();renderPerf();
+  }
+  if(kind==='close'||kind==='all'){
+   await apiReq('/api/fechamentos',{method:'POST',body:{itens:closeState.history}});
+   const r=await apiReq('/api/fechamentos');const list=Array.isArray(r)?r:(r.itens||[]);
+   mergeById(closeState.history,list);saveClose();renderClose();
+  }
   setSyncStatus('ok');
   if(!silent)toast('Dados sincronizados com o servidor.','ok');
   return true;
@@ -2041,26 +2008,6 @@ function syncSrvInputs(){
  const u=$('#admSrvUrl'),t=$('#admSrvToken');
  if(u&&document.activeElement!==u)u.value=getSrvUrl();
  if(t&&document.activeElement!==t)t.value=getSrvToken();
- refreshSrvHello();
-}
-async function refreshSrvHello(){
- const el=$('#admSrvHello');if(!el)return null;
- el.textContent='Verificando armazenamento do servidor...';
- try{
-  const h=await apiReq('/api/hello',{timeout:5000});
-  const mode=(h&&h.armazenamento)||'desconhecido';
-  if(mode==='kv'){
-   el.innerHTML='<b style="color:#1d7a3c">Servidor conectado · armazenamento: kv (persistente)</b> — as alterações são salvas automaticamente.';
-  }else if(mode==='local'){
-   el.innerHTML='<b style="color:#b3121a">Servidor conectado · armazenamento: local (NÃO persistente)</b> — para salvar na Vercel, crie um Vercel KV (Storage → KV), conecte ao projeto e faça Redeploy. Enquanto isso, os dados ficam só neste navegador.';
-  }else{
-   el.textContent='Servidor conectado, mas não foi possível identificar o armazenamento.';
-  }
-  return h;
- }catch(e){
-  el.textContent=e&&e.status===401?'Servidor respondeu 401: token admin inválido ou ausente.':'Servidor não respondeu — o painel está em modo local (localStorage).';
-  return null;
- }
 }
 $('#admSrvForm').addEventListener('submit',e=>{
  e.preventDefault();
@@ -2069,7 +2016,6 @@ $('#admSrvForm').addEventListener('submit',e=>{
  if(raw&&!/^https?:\/\/[^\s]+$/i.test(raw)){$('#admSrvErr').textContent='Informe uma URL válida começando com http(s):// ou deixe vazio.';return}
  $('#admSrvErr').textContent='';
  LS.set('srv_url',raw);LS.set('srv_token',tk);
- refreshSrvHello();
  toast('Configuração do servidor salva.','ok');
 });
 $('#admSrvTest').onclick=async()=>{
@@ -2078,13 +2024,14 @@ $('#admSrvTest').onclick=async()=>{
  if(raw&&!/^https?:\/\/[^\s]+$/i.test(raw)){$('#admSrvErr').textContent='Informe uma URL válida começando com http(s):// ou deixe vazio.';return}
  $('#admSrvErr').textContent='';
  LS.set('srv_url',raw);LS.set('srv_token',tk);
- const h=await refreshSrvHello();
- if(h){
+ try{
+  await apiReq('/api/caixa',{timeout:6000});
   setSyncStatus('ok');
-  toast(h.armazenamento==='kv'?'Servidor conectado · armazenamento kv (persistente).':'Servidor conectado · armazenamento local (crie o Vercel KV para persistir).','ok');
- }else{
+  toast('Servidor conectado.','ok');
+ }catch(err){
   setSyncStatus('local');
-  toast('Servidor não respondeu; o painel segue local.','err');
+  const msg=err&&err.status===401?'Token inválido ou ausente.':'Servidor não respondeu; o painel segue local.';
+  toast(msg,'err');
  }
 };
 
